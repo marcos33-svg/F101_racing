@@ -5,7 +5,7 @@ import { CarModel, buildCarAssets, type CarAssets } from './car/CarModel';
 import { loadFonts } from './fonts';
 import { Fx } from './fx/Fx';
 import { Input, type Action } from './Input';
-import { DIFFICULTY, LEVELS, type Difficulty } from './levels';
+import { DIFFICULTY, DAY_THEME, LEVELS, type Difficulty, type TimeMode } from './levels';
 import { clamp, damp, lerp, makeRng, mod, smoothstep, wrapAngle } from './math';
 import { FLAG, type AnyRoom, type CarState, type StartInfo } from './Net';
 import { buildEnv } from './render/env';
@@ -51,7 +51,7 @@ export interface Results {
   rank: number; bestLap: number; record: boolean;
 }
 
-interface World { id: number; track: Track; view: TrackView; city: City; env: THREE.CubeTexture }
+interface World { id: number; track: Track; view: TrackView; city: City; env: THREE.CubeTexture; time: TimeMode }
 interface Actor { car: Car; model: CarModel; colour: THREE.Color; hex: string; avatar?: string }
 type Mode = 'garage' | 'tour' | 'race';
 
@@ -93,6 +93,7 @@ export class Game {
   private viewport = '';
   private disposed = false;
   private world: World | null = null;
+  private timeMode: TimeMode = 'default';
   private actors: Actor[] = [];
   private hero: { model: CarModel; key: string; glowHex: string } | null = null;
   private show = new Car({ id: 'show', kind: 'local', name: '', code: '', team: 0, number: 1 });
@@ -302,23 +303,29 @@ export class Game {
 
   get level() { return this.world?.id ?? 0; }
 
-  setLevel(id: number, grid = 6) {
-    if (this.world?.id === id) {
+  setLevel(id: number, grid = 6, time: TimeMode = this.timeMode) {
+    if (this.world?.id === id && this.world.time === time) {
       this.world.view.uniforms.uGridN.value = grid;
+      this.timeMode = time;
       return;
     }
+    this.timeMode = time;
     this.dropWorld();
     this.asphalt ??= asphaltTexture(this.assets.aniso);
     this.posters ??= posterAtlas(this.auto === 'medium' ? 512 : 1024, this.assets.aniso);
     const def = LEVELS[id];
-    applyTheme(this.shared, def.theme, def.dusk, def.sunDir);
+    const theme = time === 'day' ? DAY_THEME : def.theme;
+    applyTheme(this.shared, theme, time === 'day' ? 0 : def.dusk, time === 'day' ? ([-.45, 1, .3] as [number, number, number]) : def.sunDir);
+    this.shared.uDay.value = time === 'day' ? 1 : 0;
+    this.shared.uFogDensity.value = time === 'day' ? 0.00075 : 0.0017;
     const track = new Track(def);
     const view = buildTrackView(track, this.shared, this.asphalt, grid);
-    const city = buildCity(track, this.shared, this.posters, this.quality);
-    const env = buildEnv(def.theme);
-    this.scene.fog = new THREE.FogExp2(def.theme.fog, this.shared.uFogDensity.value);
+    const city = buildCity(track, this.shared, this.posters, this.quality, time === 'day');
+    const env = buildEnv(theme, time === 'day');
+    if (this.assets) this.assets.env.value = env;
+    this.scene.fog = new THREE.FogExp2(theme.fog, this.shared.uFogDensity.value);
     this.scene.add(view.road, view.side, city.group);
-    this.world = { id, track, view, city, env };
+    this.world = { id, track, view, city, env, time };
     this.fx.reset();
     this.cam.fresh = true;
     this.fade = 0;
@@ -386,7 +393,7 @@ export class Game {
 
   /* ---------------------------------------------------------------------- race */
 
-  raceBots(level: number, difficulty: Difficulty, laps?: number) {
+  raceBots(level: number, difficulty: Difficulty, laps?: number, time: TimeMode = 'default') {
     const def = LEVELS[level];
     const myCustom = this.save.custom;
     this.seed = Math.floor(Math.random() * 1e6);
@@ -406,7 +413,7 @@ export class Game {
       custom: myCustom,
       avatar: this.save.avatar,
     });
-    this.begin(level, laps ?? def.laps, difficulty, slots, this.seed, true, null);
+    this.begin(level, laps ?? def.laps, difficulty, slots, this.seed, true, null, time);
     this.paused = false;
   }
 
@@ -432,11 +439,11 @@ export class Game {
       avatar: g.avatar,
     }));
     onProgress(0.32);
-    this.setLevel(m.level, slots.length);
+    this.setLevel(m.level, slots.length, m.timeMode ?? 'default');
     onProgress(0.56);
     await pause(300);
     this.paused = true;
-    this.begin(m.level, m.laps || LEVELS[m.level].laps, m.difficulty, slots, m.seed, room.isHost, room);
+    this.begin(m.level, m.laps || LEVELS[m.level].laps, m.difficulty, slots, m.seed, room.isHost, room, m.timeMode ?? 'default');
     onProgress(0.84);
     await pause(340);
     room.onCars = c => this.receive(c);
@@ -460,13 +467,14 @@ export class Game {
     seed: number,
     host: boolean,
     room: AnyRoom | null,
+    time: TimeMode = 'default',
   ) {
     const def = LEVELS[level];
     this.room = room;
     this.mode = 'race';
     this.frames = this.frameTime = this.goodWindows = 0;
     this.canvas.classList.add('racing');
-    this.setLevel(level, slots.length);
+    this.setLevel(level, slots.length, time);
     this.resize();
     this.clearActors();
     const world = this.world!;

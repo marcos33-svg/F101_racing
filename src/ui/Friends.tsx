@@ -11,7 +11,8 @@ import {
   type AnyRoom, type GridSlot, type LobbyPlayer, type StartInfo,
 } from '../game/Net';
 import { AvatarBadge } from './Avatar';
-import { CircuitSelector, LapSelector } from './Menu';
+import { CircuitSelector, LapSelector, TimeModeSelector } from './Menu';
+import type { TimeMode } from '../game/levels';
 
 /** Builds the race grid from lobby players (carrying temporary customisation data) plus optional bots. */
 export function buildGrid(players: LobbyPlayer[], bots: number, seed: number): GridSlot[] {
@@ -232,7 +233,7 @@ function Lobby({
                         className="nv-input nv-scroll min-w-0 flex-1 break-all rounded-lg p-2 font-mono text-[11px] text-amber-100"
                       />
                       <button
-                        disabled={lanBusy || lanReply.trim().length < 80}
+                        disabled={lanBusy || lanReply.trim().length < 60}
                         onClick={() => {
                           setLanBusy(true);
                           setLanErr('');
@@ -308,6 +309,12 @@ function Lobby({
           onSelect={l => set({ laps: l })}
         />
 
+        <TimeModeSelector
+          value={st.timeMode ?? 'default'}
+          editable={host}
+          onChange={t => set({ timeMode: t })}
+        />
+
         {/* Start or Waiting Footer */}
         {host ? (
           <button
@@ -318,6 +325,7 @@ function Lobby({
               room.start({
                 level: resolvedLevel,
                 laps: st.laps,
+                timeMode: st.timeMode ?? 'default',
                 difficulty: st.difficulty,
                 seed,
                 grid: buildGrid(st.players, st.bots, seed),
@@ -359,6 +367,7 @@ export const Friends: React.FC<FriendsProps> = ({ name, avatar, custom, initialR
   const [role, setRole] = useState<'create' | 'join'>('create');
   const [mapChoice, setMapChoice] = useState<number>(0);
   const [laps, setLaps] = useState<number>(3);
+  const [timeMode, setTimeMode] = useState<TimeMode>('default');
   const [room, setRoom] = useState<AnyRoom | null>(initialRoom ?? null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -380,7 +389,7 @@ export const Friends: React.FC<FriendsProps> = ({ name, avatar, custom, initialR
     setError('');
     if (netMode === 'wifi') {
       try {
-        const r = LanRoom.host(who, avatar, custom, mapChoice, laps);
+        const r = LanRoom.host(who, avatar, custom, mapChoice, laps, timeMode);
         setRoom(r);
       } catch (e) {
         setError((e as Error).message);
@@ -388,7 +397,7 @@ export const Friends: React.FC<FriendsProps> = ({ name, avatar, custom, initialR
     } else {
       setBusy('Opening online room…');
       try {
-        const r = await Room.host(who, avatar, custom, mapChoice, laps);
+        const r = await Room.host(who, avatar, custom, mapChoice, laps, timeMode);
         setRoom(r);
       } catch (e) {
         setError((e as Error).message);
@@ -416,7 +425,7 @@ export const Friends: React.FC<FriendsProps> = ({ name, avatar, custom, initialR
   };
 
   const handleWifiJoin = async () => {
-    if (invite.trim().length < 80) {
+    if (invite.trim().length < 60) {
       setError('Paste the full invite code from the host.');
       return;
     }
@@ -578,6 +587,7 @@ export const Friends: React.FC<FriendsProps> = ({ name, avatar, custom, initialR
               editable
               onSelect={setLaps}
             />
+            <TimeModeSelector value={timeMode} onChange={setTimeMode} />
             <button
               onClick={() => void handleCreate()}
               className="nv-btn nv-btn-primary w-full rounded-2xl py-4 text-sm font-black"

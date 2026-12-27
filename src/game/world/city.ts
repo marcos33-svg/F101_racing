@@ -98,6 +98,11 @@ void main() {
       em += nc * smoothstep(.36, .3, cx) * (pow(lvl, 5.) * .8 + .015) * step(fract(vUV.y / 1.1), .75);
     }
   }
+  if (uDay > 0.) {
+    vec3 dayWall = (wall * 6.5 + vec3(.11,.14,.18)) * (.45 + .55 * max(dot(N, uSunDir), 0.)) + vec3(.06,.08,.12) * fres;
+    solid = mix(solid, dayWall + wall * uSkyLow, uDay);
+    em *= (1. - .88 * uDay);
+  }
   gl_FragColor = vec4(fogged(solid, em, dist, vW.y), 1.);
 }`;
 
@@ -186,9 +191,10 @@ void main() {
   float t = fract((along * dir - uTime * (9. + 7. * hash11(lane))) / 22. + hash11(lane * 3.1));
   float car = mix(smoothstep(.9, .94, t), .08, lod) * band(abs(off), 1.9, .75);
   em += (dir > 0. ? vec3(1., .9, .75) : vec3(1., .1, .05)) * car * 1.1;
+  float moss = texture2D(uNoise, p * .02).r * .6 + texture2D(uNoise, p * .15).g * .4;
+  vec3 floor_ = vec3(0.);
   if (uWild > .5) {
-    float moss = texture2D(uNoise, p * .02).r * .6 + texture2D(uNoise, p * .15).g * .4;
-    vec3 floor_ = uWild > 2.5
+    floor_ = uWild > 2.5
       ? mix(vec3(.34, .38, .42), vec3(.52, .56, .58), moss)
       : uWild > 1.5
         ? mix(vec3(.05, .038, .026), vec3(.11, .085, .055), moss)
@@ -209,6 +215,15 @@ void main() {
     vec3 sea = mix(vec3(.004, .007, .012), mix(uSkyLow, uSkyHigh, smoothstep(0., .5, up)) + uHaze * .1, fr);
     solid = mix(solid, sea, w);
     em = mix(em, tint * cols * fr * 1.6, w);
+  }
+  if (uDay > 0.) {
+    vec3 dayGround = solid;
+    if (uWild > 2.5) dayGround = floor_ * 1.55;
+    else if (uWild > 1.5) dayGround = mix(vec3(.24,.15,.085), vec3(.36,.24,.13), moss);
+    else if (uWild > .5) dayGround = mix(vec3(.045,.11,.02), vec3(.08,.19,.035), moss);
+    else dayGround = vec3(.12,.135,.15) + vec3(.03) * texture2D(uNoise, p * .03).r;
+    solid = mix(solid, dayGround, uDay);
+    em *= (1. - .94 * uDay);
   }
   gl_FragColor = vec4(fogged(solid, em, dist, vW.y), 1.);
 }`;
@@ -424,7 +439,7 @@ export interface City {
   dispose(): void;
 }
 
-export function buildCity(t: Track, shared: Shared, posters: THREE.Texture, quality: Quality): City {
+export function buildCity(t: Track, shared: Shared, posters: THREE.Texture, quality: Quality, day = false): City {
   const def = t.def, r = makeRng(def.seed * 977 + 13);
   const group = new THREE.Group();
   const trash: { dispose(): void }[] = [];
@@ -622,7 +637,8 @@ export function buildCity(t: Track, shared: Shared, posters: THREE.Texture, qual
         new THREE.Vector3(tr.s, tr.s * (0.85 + (tr.shade % 0.3)), tr.s),
       );
       mesh.setMatrixAt(i, m);
-      if (biome === 'winter') mesh.setColorAt(i, col.setHSL(0.36 + tr.shade * 0.04, 0.34, 0.13 + tr.shade * 0.08));
+      if (day) mesh.setColorAt(i, col.setHSL(0.35 + tr.shade * 0.03, 0.42, (biome === 'winter' ? 0.28 : 0.22) + tr.shade * 0.12));
+      else if (biome === 'winter') mesh.setColorAt(i, col.setHSL(0.36 + tr.shade * 0.04, 0.34, 0.13 + tr.shade * 0.08));
       else mesh.setColorAt(i, col.setHSL(0.34 + tr.shade * 0.07, 0.42, 0.05 + tr.shade * 0.05));
     });
     mesh.frustumCulled = false;
@@ -639,14 +655,14 @@ export function buildCity(t: Track, shared: Shared, posters: THREE.Texture, qual
     mountains.forEach((mo, i) => {
       m.compose(new THREE.Vector3(mo.x, -4, mo.z), q.setFromAxisAngle(up, mo.rot), new THREE.Vector3(mo.r, mo.h, mo.r));
       peaks.setMatrixAt(i, m);
-      peaks.setColorAt(i, col.setHSL(0.35 + mo.shade * 0.04, 0.3, 0.09 + mo.shade * 0.07));
+      peaks.setColorAt(i, day ? col.setHSL(0.34, 0.4, 0.24 + mo.shade * 0.12) : col.setHSL(0.35 + mo.shade * 0.04, 0.3, 0.09 + mo.shade * 0.07));
     });
     peaks.frustumCulled = false;
     group.add(peaks);
     keep(peaks);
     const capGeo = keep(new THREE.ConeGeometry(0.4, 0.32, 7));
     capGeo.translate(0, 0.84, 0);
-    const caps = new THREE.InstancedMesh(capGeo, keep(new THREE.MeshBasicMaterial({ color: 0xb9c8cf, fog: true })), mountains.length);
+    const caps = new THREE.InstancedMesh(capGeo, keep(new THREE.MeshBasicMaterial({ color: day ? 0xf5f8fc : 0xb9c8cf, fog: true })), mountains.length);
     mountains.forEach((mo, i) => {
       m.compose(new THREE.Vector3(mo.x, -4, mo.z), q.setFromAxisAngle(up, mo.rot), new THREE.Vector3(mo.r, mo.h, mo.r));
       caps.setMatrixAt(i, m);

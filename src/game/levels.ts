@@ -1,3 +1,5 @@
+export type TimeMode = 'default' | 'day';
+
 export interface Theme {
   /** Light strip on the left-hand wall. */
   a: string;
@@ -158,4 +160,18 @@ export const DIFFICULTY: Record<Difficulty, DifficultyDef> = {
     id: 'hard', name: 'Hard', detail: 'Bots brake late and use boost. You are on your own.',
     corner: 0.965, power: 1, top: 92, boost: 1, elastic: 0.02, scoreMul: 2.2, steerHelp: 0, brakeHelp: 0,
   },
+};
+
+/** Palette used when a circuit runs in Light (Day) mode. */
+export const DAY_THEME: Theme = {
+  a: '#2ec4ff',
+  b: '#ff9d2e',
+  fog: '#8fc5f5',
+  skyLow: '#8fc8ff',
+  skyHigh: '#2d7ff0',
+  winWarm: '#f4f8ff',
+  winCool: '#e8f4ff',
+  lamp: '#ffffff',
+  haze: '#d4eaff',
+  sun: '#fff5e6',
 };

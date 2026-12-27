@@ -1,6 +1,7 @@
 import { Peer, type DataConnection } from 'peerjs';
 import type { CarCustom } from './brands';
-import type { Difficulty } from './levels';
+import { decodeSDP, encodeSDP } from './lanCode';
+import type { Difficulty, TimeMode } from './levels';
 
 const PREFIX = 'f101-racing-v1-';
 const LETTERS = 'ABCDEFGHJKLMNPRSTUVWXYZ';
@@ -21,6 +22,7 @@ export interface LobbyState {
   /** 1..6 laps. */
   laps: number;
   difficulty: Difficulty;
+  timeMode?: TimeMode;
   bots: number;
   racing: boolean;
 }
@@ -39,6 +41,7 @@ export interface GridSlot {
 }
 
 export interface StartInfo {
+  timeMode?: TimeMode;
   level: number;
   laps: number;
   difficulty: Difficulty;
@@ -107,7 +110,7 @@ export class Room {
     this.beat = window.setInterval(() => this.heartbeat(), 2000);
   }
 
-  static async host(name: string, avatar: string, custom: CarCustom, mapChoice = 0, laps = 3): Promise<Room> {
+  static async host(name: string, avatar: string, custom: CarCustom, mapChoice = 0, laps = 3, timeMode: TimeMode = 'default'): Promise<Room> {
     for (let tries = 0; tries < 4; tries++) {
       const code = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
       const peer = new Peer(PREFIX + code);
@@ -122,6 +125,7 @@ export class Room {
       const room = new Room(peer, true, {
         players: [{ id: 'H', name: name.slice(0, 14) || 'Host', avatar: safeAvatar(avatar), custom }],
         mapChoice,
+        timeMode,
         laps: Math.max(1, Math.min(6, laps)),
         difficulty: 'medium',
         bots: 0,
@@ -151,7 +155,7 @@ export class Room {
     if (open) throw fail(explain(open));
     // BinaryPack splits large grids (including avatars and wraps) into chunks.
     const c = peer.connect(PREFIX + code.toUpperCase(), { reliable: true, serialization: 'binary' });
-    const room = new Room(peer, false, { players: [], mapChoice: 0, laps: 3, difficulty: 'medium', bots: 0, racing: false });
+    const room = new Room(peer, false, { players: [], mapChoice: 0, timeMode: 'default', laps: 3, difficulty: 'medium', bots: 0, racing: false });
     room.code = code.toUpperCase();
     const err = await new Promise<string | null>(res => {
       const t = window.setTimeout(() => res('Found the room but could not connect. Check your internet or firewall and try again.'), 15000);
@@ -217,7 +221,7 @@ export class Room {
   }
 
   /** Host only: change map, laps, bots or difficulty while waiting. */
-  setup(p: Partial<Pick<LobbyState, 'mapChoice' | 'laps' | 'difficulty' | 'bots' | 'racing'>>) {
+  setup(p: Partial<Pick<LobbyState, 'mapChoice' | 'laps' | 'difficulty' | 'bots' | 'racing' | 'timeMode'>>) {
     if (!this.isHost) return;
     Object.assign(this.state, p);
     if (typeof p.laps === 'number') this.state.laps = Math.max(1, Math.min(6, Math.round(p.laps)));
@@ -326,17 +330,6 @@ export class Room {
 
 const rtcCfg: RTCConfiguration = { iceServers: [] };
 
-const encodeSDP = (sdp: string) =>
-  btoa(JSON.stringify({ v: 1, sdp })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const decodeSDP = (code: string): string => {
-  try {
-    const b = code.trim().replace(/-/g, '+').replace(/_/g, '/');
-    return (JSON.parse(atob(b)) as { sdp: string }).sdp;
-  } catch {
-    throw new Error('That code is not valid. Check it was copied in full.');
-  }
-};
-
 const gather = (pc: RTCPeerConnection) =>
   new Promise<void>(res => {
     if (pc.iceGatheringState === 'complete') return res();
@@ -408,10 +401,11 @@ export class LanRoom {
     this.beat = window.setInterval(() => this.heartbeat(), 2000);
   }
 
-  static host(name: string, avatar: string, custom: CarCustom, mapChoice = 0, laps = 3): LanRoom {
+  static host(name: string, avatar: string, custom: CarCustom, mapChoice = 0, laps = 3, timeMode: TimeMode = 'default'): LanRoom {
     const room = new LanRoom(true, {
       players: [{ id: 'H', name: name.slice(0, 14) || 'Host', avatar: safeAvatar(avatar), custom }],
       mapChoice,
+      timeMode,
       laps: Math.max(1, Math.min(6, laps)),
       difficulty: 'medium',
       bots: 0,
@@ -440,13 +434,14 @@ export class LanRoom {
   async accept(reply: string): Promise<void> {
     const p = this.pending;
     if (!p) throw new Error('Make a new invite code first.');
+    const sdp = decodeSDP(reply);
     this.pending = null;
-    await p.pc.setRemoteDescription({ type: 'answer', sdp: decodeSDP(reply) });
+    await p.pc.setRemoteDescription({ type: 'answer', sdp });
   }
 
   static async join(name: string, avatar: string, custom: CarCustom, offer: string): Promise<{ room: LanRoom; answer: string }> {
     const pc = new RTCPeerConnection(rtcCfg);
-    const room = new LanRoom(false, { players: [], mapChoice: 0, laps: 3, difficulty: 'medium', bots: 0, racing: false });
+    const room = new LanRoom(false, { players: [], mapChoice: 0, timeMode: 'default', laps: 3, difficulty: 'medium', bots: 0, racing: false });
     room.guest = pc;
     const opened = new Promise<void>((res, rej) => {
       const t = window.setTimeout(() => rej(new Error('No connection. Stay on the same Wi-Fi/hotspot and check the code.')), 25000);
@@ -518,7 +513,7 @@ export class LanRoom {
     this.checkReady();
   }
 
-  setup(p: Partial<Pick<LobbyState, 'mapChoice' | 'laps' | 'difficulty' | 'bots' | 'racing'>>) {
+  setup(p: Partial<Pick<LobbyState, 'mapChoice' | 'laps' | 'difficulty' | 'bots' | 'racing' | 'timeMode'>>) {
     if (!this.isHost) return;
     Object.assign(this.state, p);
     if (typeof p.laps === 'number') this.state.laps = Math.max(1, Math.min(6, Math.round(p.laps)));

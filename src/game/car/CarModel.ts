@@ -78,7 +78,7 @@ uniform samplerCube uProbe;
 uniform sampler2D uDecal;
 uniform vec3 uTint, uSkyLow, uSunDir, uFogColor;
 uniform vec4 uFinish;
-uniform float uDusk, uFogDensity;
+uniform float uDusk, uFogDensity, uDay;
 
 vec3 radiance(vec3 d, float rough) {
   return textureLod(uProbe, d, rough * (2. - rough) * 6.).rgb;
@@ -107,7 +107,7 @@ void main() {
   if (clear > 0.) {
     light += radiance(r, .105) * clear * (.062 + .76 * edge) * gain;
   }
-  if (!studio) light += roadLight(paint, rough * (1. - .72 * clear), metal, clear);
+  if (!studio) light = light * (1. + 1.35 * uDay) + roadLight(paint, rough * (1. - .72 * clear), metal, clear) * (1. - .8 * uDay);
 
   vec3 point = vNvW - uTrkO;
   float side = abs(dot(point, vec3(uTrkT.z, 0., -uTrkT.x)));
@@ -202,11 +202,11 @@ export class CarModel {
     number = resolved.number;
     this.glow = new THREE.Color(team.glow);
     const shape = a[kind], keep = <T extends { dispose(): void }>(x: T) => (this.trash.push(x), x);
-    const { uLamp, uColA, uColB, uSkyLow, uSunDir, uDusk, uFogColor, uFogDensity } = a.shared;
+    const { uLamp, uColA, uColB, uSkyLow, uSunDir, uDusk, uFogColor, uFogDensity, uDay } = a.shared;
     const finish = (tex: THREE.Texture, color: string, rough: number, metal: number, coat: number, env: number, decal = false) =>
       keep(new THREE.ShaderMaterial({
         uniforms: {
-          ...this.light, uLamp, uColA, uColB, uSkyLow, uSunDir, uDusk, uFogColor, uFogDensity,
+          ...this.light, uLamp, uColA, uColB, uSkyLow, uSunDir, uDusk, uFogColor, uFogDensity, uDay,
           uProbe: a.env, uTint: { value: new THREE.Color(color) }, uDecal: { value: tex },
           uFinish: { value: new THREE.Vector4(rough, metal, coat, env) },
         },

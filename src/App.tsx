@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CarCustom } from './game/brands';
 import { Game } from './game/Game';
-import type { Difficulty } from './game/levels';
+import type { Difficulty, TimeMode } from './game/levels';
 import type { AnyRoom, StartInfo } from './game/Net';
 import { Customise } from './ui/Customise';
 import { Friends } from './ui/Friends';
@@ -24,6 +24,7 @@ export default function App() {
   const [difficulty, setDifficultyState] = useState<Difficulty>('medium');
   const [lastBotLevel, setLastBotLevel] = useState(0);
   const [lastBotLaps, setLastBotLaps] = useState<number | undefined>(undefined);
+  const [lastBotTime, setLastBotTime] = useState<TimeMode>('default');
   const [online, setOnline] = useState(false);
   const [room, setRoom] = useState<AnyRoom | null>(null);
 
@@ -94,13 +95,14 @@ export default function App() {
     g.persist();
   };
 
-  const startBotsMatch = (resolvedLevel: number, diff: Difficulty, laps: number) => {
+  const startBotsMatch = (resolvedLevel: number, diff: Difficulty, laps: number, timeMode: TimeMode = 'default') => {
     const g = gameRef.current;
     if (!g) return;
     setLastBotLevel(resolvedLevel);
     setLastBotLaps(laps);
+    setLastBotTime(timeMode);
     g.audio.unlock();
-    g.raceBots(resolvedLevel, diff, laps);
+    g.raceBots(resolvedLevel, diff, laps, timeMode);
     setOnline(false);
     setRoom(null);
     setScreen('race');
@@ -132,7 +134,7 @@ export default function App() {
     const g = gameRef.current;
     if (!g) return;
     g.audio.unlock();
-    g.raceBots(lastBotLevel, difficulty, lastBotLaps);
+    g.raceBots(lastBotLevel, difficulty, lastBotLaps, lastBotTime);
   };
 
   return (

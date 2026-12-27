@@ -13,7 +13,7 @@ function strip(distance: number, width: number, blur: number) {
   return width / w * Math.exp(-a * a * a * a);
 }
 
-function faces(size: number, rough: number, theme?: Theme) {
+function faces(size: number, rough: number, theme?: Theme, day = false) {
   const lamp = new THREE.Color(theme?.lamp ?? '#e3eeff');
   const trim = new THREE.Color(theme?.a ?? '#ffad3b');
   const fill = new THREE.Color(theme?.winWarm ?? '#ffeeda');
@@ -36,13 +36,13 @@ function faces(size: number, rough: number, theme?: Theme) {
       }
       const { x, y, z } = d.normalize();
       const sky = smoothstep(-.3, .85, y);
-      const ambient = theme ? .039 + .136 * sky : .063 + .46 * sky;
+      const ambient = day ? (.42 + .55 * sky) : theme ? .039 + .136 * sky : .063 + .46 * sky;
       const room = .016 + .14 * sky + .12 * strip(y + .12, .085, blur);
       const panels = strip(Math.abs(x) - .44, .1, blur) * smoothstep(.58, .75, y);
       const rim = strip(y - .46 - x * .17, .047, blur) * smoothstep(-1, .3, -z);
       const key = strip(y - .26 + .1 * z, .038, blur) * smoothstep(-.3, .2, z);
       const edge = strip(y + .055, .014, blur);
-      const strength = gloss * (theme ? .34 : 1);
+      const strength = gloss * (day ? .5 : theme ? .34 : 1);
       col.setScalar((1 - gloss) * ambient + gloss * room);
       const white = strength * (panels * 5 + rim * 6.4);
       const warm = strength * key * 4.8, accent = strength * edge * 2.6;
@@ -55,8 +55,8 @@ function faces(size: number, rough: number, theme?: Theme) {
   });
 }
 
-export function buildEnv(theme?: Theme) {
-  const map = new THREE.CubeTexture(faces(SIZE, 0, theme));
+export function buildEnv(theme?: Theme, day = false) {
+  const map = new THREE.CubeTexture(faces(SIZE, 0, theme, day));
   map.type = THREE.HalfFloatType;
   map.isPMREMTexture = true;
   map.generateMipmaps = false;
@@ -64,7 +64,7 @@ export function buildEnv(theme?: Theme) {
   const levels = Math.log2(SIZE);
   map.mipmaps = Array.from({ length: levels }, (_, i) => {
     const r = 1 - Math.sqrt(1 - clamp((i + 1) / (levels - 1), 0, 1));
-    return new THREE.CubeTexture(faces(SIZE >> (i + 1), r, theme));
+    return new THREE.CubeTexture(faces(SIZE >> (i + 1), r, theme, day));
   });
   map.needsUpdate = true;
   return map;

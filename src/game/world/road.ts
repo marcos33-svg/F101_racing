@@ -111,7 +111,8 @@ void main() {
   vec2 hq = vW.xz - uHead.xy;
   float hf = dot(hq, uHead.zw), hl = hq.x * uHead.w - hq.y * uHead.z;
   float beam = smoothstep(1.5, 7., hf) * exp(-hl * hl / (1.3 + hf * hf * .028)) / (1. + hf * .04) * smoothstep(95., 30., hf);
-  lit += vec3(.86, .93, 1.) * beam * uHeadOn * 1.7;
+  lit += vec3(.86, .93, 1.) * beam * uHeadOn * 1.7 * (1. - uDay * .7);
+  lit += vec3(2.7, 2.75, 2.85) * uDay * (1. - inTun * .75) * (.55 + .45 * max(uSunDir.y, .2));
 
   float ao = 1.;
   vec3 glow = vec3(0.);
@@ -197,7 +198,7 @@ void main() {
   }
 
   vec3 solid = alb * lit * ao + refl * fres * mix(.62, 1.05, pud) * mix(.35, 1., ao) * (1. - kz * .6);
-  vec3 light = em * mix(.2, 1., ao) + glow * (alb * 4.5 + .015);
+  vec3 light = (em * mix(.2, 1., ao) + glow * (alb * 4.5 + .015)) * (1. - .86 * uDay);
   gl_FragColor = vec4(fogged(solid, light, dist, vW.y), 1.);
 }`;
 
@@ -235,6 +236,7 @@ void main() {
   float fres = pow(1. - max(dot(N, V), 0.), 4.);
   vec3 solid = vec3(0.), em = vec3(0.);
   vec3 amb = uSkyLow * (.52 + .42 * N.y) + vec3(.028, .03, .038);
+  amb += vec3(1.35, 1.4, 1.5) * uDay * (.42 + .58 * max(dot(N, uSunDir), 0.));
   amb += uDusk * (vec3(.8, .52, .34) * (.45 + .55 * max(dot(N, uSunDir), 0.)) * 2.2 + vec3(.22, .18, .28));
 
   if (part <= ${PART.shell}) {
@@ -337,6 +339,8 @@ void main() {
     vec3 L = normalize(vec3(.2, 1., .1));
     solid = vec3(.06, .065, .075) * (amb + uLamp * (.25 + .5 * max(dot(N, L), 0.))) + uSkyLow * fres * .4;
   }
+  if (part != ${PART.sign} && part != ${PART.startLight}) em *= (1. - .86 * uDay);
+  if (part == ${PART.board}) em *= (1. - .3 * uDay);
   gl_FragColor = vec4(fogged(solid, em, dist, vW.y), 1.);
 }`;
 

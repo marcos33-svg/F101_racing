@@ -16,6 +16,7 @@ export function createShared(noise: THREE.Texture, brands: THREE.Texture) {
     uHaze: { value: new THREE.Color() },
     uLamp: { value: new THREE.Color() },
     uDusk: { value: 0 },
+    uDay: { value: 0 },
     uSunDir: { value: new THREE.Vector3(0, -1, 0) },
     uWarm: { value: new THREE.Color() },
     uCool: { value: new THREE.Color() },
@@ -50,7 +51,7 @@ export const GLSL = /* glsl */ `
 precision highp float;
 uniform float uTime, uFogDensity;
 uniform vec3 uFogColor, uColA, uColB, uSkyLow, uSkyHigh, uHaze, uLamp, uWarm, uCool;
-uniform float uDusk;
+uniform float uDusk, uDay;
 uniform vec3 uSunDir;
 uniform sampler2D uNoise, uBrands;
 const float PI = 3.14159265;

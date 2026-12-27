@@ -184,6 +184,7 @@ input[type="range"].nv-range::-moz-range-thumb {
   animation: setup-art-in .45s ease-out both;
 }
 @keyframes setup-art-in { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: none; } }
+.setup-hero.day { filter: brightness(1.85) saturate(.9); }
 .setup-shade {
   position: fixed;
   inset: 0;

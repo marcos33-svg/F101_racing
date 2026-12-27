@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import {
-  ArrowLeft, Bot, Building2, Camera, Check, ChevronRight, Compass, Dices, Flag, Gauge, Lock,
-  MountainSnow, Play, Settings as SettingsIcon, Smartphone, Trees, Users, Volume2, VolumeX, Waves, X,
+  ArrowLeft, Building2, Camera, Check, ChevronRight, Compass, Dices, Flag, Gauge, Lock,
+  Moon, MountainSnow, Play, Settings as SettingsIcon, Smartphone, Sun, Trees, Users, Volume2, VolumeX, Waves, X,
 } from 'lucide-react';
 import { resolveCarSpec, type CarCustom } from '../game/brands';
 import type { Game } from '../game/Game';
 import { isMobileDevice } from '../game/Input';
-import { DIFFICULTY, LEVELS, type Difficulty } from '../game/levels';
+import { DIFFICULTY, LEVELS, type Difficulty, type TimeMode } from '../game/levels';
+import botsModeArt from '../assets/race-bots.webp';
+import friendsModeArt from '../assets/race-friends.webp';
 import type { Quality } from '../game/render/shared';
 import { AvatarBadge, ProfileModal } from './Avatar';
 import { trackThumb } from './thumbs';
@@ -33,6 +35,43 @@ const CIRCUIT_ACCENTS: { hex: string; tint: string; glow: string }[] = [
   { hex: '#fb923c', tint: 'rgba(251, 146, 60, 0.18)', glow: 'rgba(251, 146, 60, 0.32)' },
 ];
 const RANDOM_ACCENT = { hex: '#f59e0b', tint: 'rgba(245, 158, 11, 0.2)', glow: 'rgba(245, 158, 11, 0.34)' };
+
+export const TimeModeSelector: React.FC<{
+  value: TimeMode;
+  editable?: boolean;
+  onChange: (v: TimeMode) => void;
+}> = ({ value, editable = true, onChange }) => (
+  <div className={editable ? '' : 'opacity-95'}>
+    <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.22em] text-slate-300">Map Lighting</div>
+    <div className="grid grid-cols-2 gap-2 max-w-sm">
+      {([
+        { id: 'default' as TimeMode, label: 'Default', sub: 'Original lighting', Icon: Moon, hex: '#38bdf8' },
+        { id: 'day' as TimeMode, label: 'Light (Day)', sub: 'Bright daylight', Icon: Sun, hex: '#fbbf24' },
+      ]).map(opt => {
+        const active = value === opt.id;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            disabled={!editable}
+            onClick={() => onChange(opt.id)}
+            aria-pressed={active}
+            style={active ? { borderColor: opt.hex, background: `${opt.hex}26`, boxShadow: `0 0 16px ${opt.hex}33` } : undefined}
+            className={`flex items-center gap-2.5 rounded-xl border-2 px-3 py-2 text-left transition ${
+              active ? '' : 'border-white/15 bg-[#0b0f19] hover:border-white/35'
+            } disabled:cursor-default`}
+          >
+            <opt.Icon size={17} style={{ color: active ? opt.hex : '#cbd5e1' }} />
+            <span>
+              <span className="block text-xs font-bold text-white">{opt.label}</span>
+              <span className="block text-[10px] text-slate-400">{opt.sub}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  </div>
+);
 
 /* ------------------------------------------- shared map & lap pro selectors */
 
@@ -491,8 +530,8 @@ export const Home: React.FC<HomeProps> = ({
                 onClick={() => { setShowPlayModal(false); onSelectBots(); }}
                 className="nv-panel group flex items-center gap-4 rounded-xl border-2 border-white/10 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-amber-400 hover:bg-amber-400/10"
               >
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300 transition group-hover:bg-amber-400 group-hover:text-[#070a10]">
-                  <Bot size={25} />
+                <div className="h-14 w-[92px] shrink-0 overflow-hidden rounded-lg border border-white/15">
+                  <img src={botsModeArt} alt="" className="h-full w-full object-cover" draggable={false} />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="nv-title text-sm text-white">Play vs Bots</div>
@@ -507,8 +546,8 @@ export const Home: React.FC<HomeProps> = ({
                 onClick={() => { setShowPlayModal(false); onSelectFriends(); }}
                 className="nv-panel group flex items-center gap-4 rounded-xl border-2 border-white/10 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-sky-400 hover:bg-sky-400/10"
               >
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-400/15 text-sky-300 transition group-hover:bg-sky-400 group-hover:text-[#070a10]">
-                  <Users size={25} />
+                <div className="h-14 w-[92px] shrink-0 overflow-hidden rounded-lg border border-white/15">
+                  <img src={friendsModeArt} alt="" className="h-full w-full object-cover" draggable={false} />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="nv-title text-sm text-white">Play vs Friends</div>
@@ -541,7 +580,7 @@ interface BotsSetupProps {
   difficulty: Difficulty;
   setDifficulty: (d: Difficulty) => void;
   onBack: () => void;
-  onStart: (resolvedLevel: number, difficulty: Difficulty, laps: number) => void;
+  onStart: (resolvedLevel: number, difficulty: Difficulty, laps: number, timeMode: TimeMode) => void;
 }
 
 export const BotsSetup: React.FC<BotsSetupProps> = ({
@@ -555,6 +594,7 @@ export const BotsSetup: React.FC<BotsSetupProps> = ({
 }) => {
   const [mapChoice, setMapChoice] = useState<number>(0);
   const [laps, setLaps] = useState<number>(LEVELS[0].laps);
+  const [timeMode, setTimeMode] = useState<TimeMode>('default');
   const spec = resolveCarSpec(custom, custom.number || 1, name);
   const scene = mapChoice < 0
     ? { name: 'Random Circuit', blurb: 'A surprise circuit, picked when the race starts.', art: CIRCUIT_ART[Math.floor(Math.random() * CIRCUIT_ART.length)], hex: RANDOM_ACCENT.hex }
@@ -562,13 +602,13 @@ export const BotsSetup: React.FC<BotsSetupProps> = ({
 
   const handleStart = () => {
     const lvl = mapChoice < 0 ? Math.floor(Math.random() * LEVELS.length) : mapChoice;
-    onStart(lvl, difficulty, laps);
+    onStart(lvl, difficulty, laps, timeMode);
   };
 
   return (
     <div className="nv-fadein pointer-events-auto absolute inset-0 z-10 overflow-y-auto nv-scroll bg-black select-none">
       {/* Full-bleed key art of the selected circuit */}
-      <div className="setup-hero" style={{ backgroundImage: `url(${scene.art})` }} aria-hidden="true" />
+      <div className={`setup-hero${timeMode === 'day' ? ' day' : ''}`} style={{ backgroundImage: `url(${scene.art})` }} aria-hidden="true" />
       <div className="setup-shade" aria-hidden="true" />
 
       <div className="relative mx-auto flex min-h-full w-full max-w-6xl flex-col px-5 py-5 md:px-8 md:py-6">
@@ -601,6 +641,7 @@ export const BotsSetup: React.FC<BotsSetupProps> = ({
           <p className="mt-2 max-w-xl text-sm text-slate-300 md:text-base">{scene.blurb}</p>
           <div className="mt-3 flex items-center gap-4 text-[11px] uppercase tracking-[0.18em] text-slate-300">
             <span className="flex items-center gap-1"><Users size={12} />{LEVELS[Math.max(0, mapChoice)].rivals + 1} cars</span>
+            <span>{timeMode === 'day' ? 'Light (Day)' : 'Default'}</span>
             <span className="flex items-center gap-1"><Gauge size={12} />{LEVELS[Math.max(0, mapChoice)].hw * 2} m wide</span>
           </div>
         </div>
@@ -658,6 +699,10 @@ export const BotsSetup: React.FC<BotsSetupProps> = ({
           <button onClick={handleStart} className="nv-btn nv-btn-primary w-full rounded-2xl px-10 py-4 text-base font-black lg:w-auto">
             <Play size={18} fill="currentColor" /> Start Match
           </button>
+        </div>
+
+        <div className="mt-5">
+          <TimeModeSelector value={timeMode} onChange={setTimeMode} />
         </div>
 
         {/* Circuit column */}
